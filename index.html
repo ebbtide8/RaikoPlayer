@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Radio Player PWA - 2.4.1</title>
+    <title>Radio Player PWA - 2.5.0</title>
     <link rel="manifest" href="./manifest.json">
     <meta name="theme-color" content="#1f6aa5">
 
@@ -262,7 +262,7 @@
             opacity: 0.5;      /* Auto中、音楽部分でOFFになっている間 */
         }
 
-        /* ブランク（無音）スキップ */
+        /* チャプター移動 */
         .blank-row {
             display: flex;
             align-items: center;
@@ -424,16 +424,16 @@
     </div>
 
     <div class="blank-row">
-        <div class="icon-btn blank-nav-btn disabled" id="blank-prev-btn" title="前のブランクへ戻る">
+        <div class="icon-btn blank-nav-btn disabled" id="blank-prev-btn" title="前のチャプターへ">
             <svg viewBox="0 0 24 24" style="transform: scaleX(-1);">
                 <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
             </svg>
         </div>
         <div class="blank-status-wrap">
-            <span id="blank-status">ブランク検出: 確認中…</span>
-            <button type="button" class="blank-status-hit" id="blank-status-hit" aria-label="ブランク検出の状態（タップで許可/再検索、長押しでリセット）"></button>
+            <span id="blank-status">チャプター: 確認中…</span>
+            <button type="button" class="blank-status-hit" id="blank-status-hit" aria-label="チャプターの状態（タップで許可/再検索、長押しでリセット）"></button>
         </div>
-        <div class="icon-btn blank-nav-btn disabled" id="blank-next-btn" title="次のブランクへ進む">
+        <div class="icon-btn blank-nav-btn disabled" id="blank-next-btn" title="次のチャプターへ">
             <svg viewBox="0 0 24 24">
                 <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
             </svg>
@@ -512,7 +512,7 @@
         </div>
     </div>
 
-    <div class="version-tag">v2.4.1</div>
+    <div class="version-tag">v2.5.0</div>
 
     <audio id="audio-player" style="display: none;"></audio>
 
@@ -575,7 +575,7 @@
                                       // （非同期の_JSON読み込みが遅れて自動再生が数秒進んでしまっても、
                                       //   ユーザー自身が操作していなければ他デバイスの位置を適用してよい判断に使う）
 
-    let blankIntervals = [];      // 検出された無音区間 [{start, end}, ...]（秒）。_JSONのblanks.jsonから読み込まれる
+    let chapters = [];            // チャプター [{start, end, type, title}, ...]（秒）。_JSONのblanks.jsonから読み込まれる
     let blankScanToken = 0;       // ファイル切り替え時に古い非同期処理の結果を無視するためのトークン
     let blankLocalDone = false;   // このファイルで_JSONからの読込みが完了したか
     let blanksFileData = null;    // 現在のファイルの.blanks.json全体（app/version/fileName/duration/generatedAt/intervals等）
@@ -669,55 +669,74 @@
     }
 
     // ----------------------------------------------------
-    // ブランクスキップ機能：_JSONフォルダの .blanks.json を自動で探して読み込むだけ。
-    // アプリ内での無音検出（スキャン）は行わない。
+    // チャプター機能：_JSONフォルダの .blanks.json の "chapters" を読み込み、
+    // |< チャプター（n/合計） >| で頭出しする。アプリ内での検出・解析は行わない。
+    // （無音区間 "intervals" はUIには表示しない。ファイル保存時は元のまま保持する）
     // ----------------------------------------------------
     let blankUIState = 'idle';
 
+    function setBlankNavDisabled(prevDisabled, nextDisabled) {
+        blankPrevBtn.classList.toggle('disabled', prevDisabled);
+        blankNextBtn.classList.toggle('disabled', nextDisabled);
+    }
+
+    function setBlankStatusText(text) {
+        if (blankStatus.textContent !== text) blankStatus.textContent = text;
+    }
+
     function updateBlankUI(state) {
-        // state: 'idle'（_JSON確認中） | 'done'（見つかった） | 'notfound'（見つからなかった） | 'unsupported'（非対応ブラウザ）
+        // state: 'idle'（_JSON確認中） | 'done'（チャプターあり） | 'nochapters'（JSONはあるがチャプター情報なし）
+        //        | 'notfound'（JSON不検出） | 'unsupported'（非対応ブラウザ）
         blankUIState = state;
         blankStatus.classList.remove('ready');
 
         if (state === 'idle') {
-            blankStatus.textContent = 'ブランク検出: 確認中…';
-            blankPrevBtn.classList.add('disabled');
-            blankNextBtn.classList.add('disabled');
+            setBlankStatusText('チャプター: 確認中…');
+            setBlankNavDisabled(true, true);
         } else if (state === 'done') {
             blankStatus.classList.add('ready');
             refreshBlankNav();
+        } else if (state === 'nochapters') {
+            setBlankStatusText('チャプター情報なし');
+            setBlankNavDisabled(true, true);
         } else if (state === 'unsupported') {
-            blankStatus.textContent = 'JSON不検出（非対応ブラウザ）';
-            blankPrevBtn.classList.add('disabled');
-            blankNextBtn.classList.add('disabled');
+            setBlankStatusText('JSON不検出（非対応ブラウザ）');
+            setBlankNavDisabled(true, true);
         } else {
             // 'notfound'
-            blankStatus.textContent = 'JSON不検出（タップで許可/再検索）';
-            blankPrevBtn.classList.add('disabled');
-            blankNextBtn.classList.add('disabled');
+            setBlankStatusText('JSON不検出（タップで許可/再検索）');
+            setBlankNavDisabled(true, true);
         }
     }
 
-    // 検出済み状態のときだけ、現在の再生位置に応じて「I◀ ブランク検出（n/合計） ▶I」の表示を更新する
+    // 再生位置t（秒）が含まれるチャプターの番号（0始まり）を返す。
+    // シーク直後に開始位置よりわずかに手前へ着地しても、そのチャプターとして扱うよう余裕を持たせる。
+    const CHAPTER_TOLERANCE_SEC = 0.25;
+    function getCurrentChapterIndex(t) {
+        let idx = 0;
+        for (let i = 0; i < chapters.length; i++) {
+            if (chapters[i].start <= t + CHAPTER_TOLERANCE_SEC) idx = i;
+            else break;
+        }
+        return idx;
+    }
+
+    // チャプターありの状態のとき、現在の再生位置に応じて「|< チャプター（n/合計） >|」の表示を更新する
     function refreshBlankNav() {
         if (blankUIState !== 'done') return;
 
-        const total = blankIntervals.length;
+        const total = chapters.length;
         if (total === 0) {
-            blankStatus.textContent = 'JSON不検出';
-            blankStatus.classList.remove('ready');
-            blankPrevBtn.classList.add('disabled');
-            blankNextBtn.classList.add('disabled');
+            updateBlankUI('nochapters');
             return;
         }
 
         const cur = audioPlayer.currentTime || 0;
-        const passed = blankIntervals.filter(iv => iv.end <= cur + 0.05).length;
-        const displayIndex = Math.min(passed + 1, total);
+        const idx = getCurrentChapterIndex(cur);
 
-        blankStatus.textContent = `ブランク検出（${displayIndex}/${total}）`;
-        blankPrevBtn.classList.toggle('disabled', passed === 0);
-        blankNextBtn.classList.toggle('disabled', passed >= total);
+        setBlankStatusText(`チャプター（${idx + 1}/${total}）`);
+        // 先頭チャプターでも、頭出し（0秒付近へ戻る）はできるようにしておく
+        setBlankNavDisabled(idx === 0 && cur <= chapters[0].start + 1, idx >= total - 1);
     }
 
     // 「再生位置：〜」の表示を更新する
@@ -745,45 +764,39 @@
         }
     }
 
-    function jumpToNextBlank() {
-        if (!blankIntervals.length || !audioPlayer.src) return;
-        const cur = audioPlayer.currentTime;
-        // 現在位置より後ろにある（まだ通過していない）最初の無音区間の「終わり」へ飛ぶ
-        const next = blankIntervals.find(iv => iv.end > cur + 0.5);
-        if (next) {
-            const dur = isFinite(audioPlayer.duration) ? audioPlayer.duration : next.end;
-            audioPlayer.currentTime = Math.min(next.end, dur);
-        }
+    // 次のチャプターの頭へ
+    function jumpToNextChapter() {
+        if (!chapters.length || !audioPlayer.src) return;
+        const idx = getCurrentChapterIndex(audioPlayer.currentTime || 0);
+        if (idx >= chapters.length - 1) return;
+        const dur = isFinite(audioPlayer.duration) ? audioPlayer.duration : Infinity;
+        audioPlayer.currentTime = Math.min(chapters[idx + 1].start, dur);
         refreshBlankNav();
     }
 
-    function jumpToPrevBlank() {
-        if (!blankIntervals.length || !audioPlayer.src) return;
-        const cur = audioPlayer.currentTime;
-        // 現在位置より前にある、直近で通過した無音区間の「終わり」へ戻る
-        let prev = null;
-        for (const iv of blankIntervals) {
-            if (iv.end < cur - 0.5) prev = iv;
-            else break;
-        }
-        audioPlayer.currentTime = prev ? prev.end : 0;
+    // 前のチャプターの頭へ。1回押すだけで「いま居るチャプターの頭」ではなく
+    // 「ひとつ前のチャプターの頭」に戻る（先頭チャプターにいる場合は番組の頭へ）。
+    function jumpToPrevChapter() {
+        if (!chapters.length || !audioPlayer.src) return;
+        const idx = getCurrentChapterIndex(audioPlayer.currentTime || 0);
+        audioPlayer.currentTime = idx > 0 ? chapters[idx - 1].start : chapters[0].start;
         refreshBlankNav();
     }
 
     blankNextBtn.addEventListener('click', () => {
         if (blankNextBtn.classList.contains('disabled')) return;
-        jumpToNextBlank();
+        jumpToNextChapter();
         userSeekedSinceLoad = true;
     });
 
     blankPrevBtn.addEventListener('click', () => {
         if (blankPrevBtn.classList.contains('disabled')) return;
-        jumpToPrevBlank();
+        jumpToPrevChapter();
         userSeekedSinceLoad = true;
     });
 
     // ----------------------------------------------------
-    // ブランクスキップ用JSONの読込み（_JSONフォルダから自動で見つけて適用する）
+    // チャプター用JSONの読込み（_JSONフォルダから自動で見つけて適用する）
     // ----------------------------------------------------
 
     // ファイル名比較用の正規化
@@ -825,7 +838,7 @@
     }
 
     // .blanks.json の内容（app/version/fileName/duration/generatedAt/intervals/position/updated/device）を
-    // 読み込んで、ブランクスキップと再生位置の両方に反映する。
+    // 読み込んで、チャプター・EQ自動切替（音楽/トーク区間）・再生位置に反映する。
     function applyLoadedBlanksData(data, myFileName) {
         if (!data || typeof data !== 'object') {
             updateBlankUI('notfound');
@@ -834,11 +847,12 @@
         }
 
         blanksFileData = data;
-        blankIntervals = Array.isArray(data.intervals) ? data.intervals.filter(
-            iv => iv && typeof iv.start === 'number' && typeof iv.end === 'number' && iv.end > iv.start
-        ) : [];
+        chapters = Array.isArray(data.chapters)
+            ? data.chapters.filter(c => c && typeof c.start === 'number' && c.start >= 0).sort((a, b) => a.start - b.start)
+            : [];
         blankLocalDone = true;
-        updateBlankUI('done');
+        updateBlankUI(chapters.length > 0 ? 'done' : 'nochapters');
+        console.log(`[chapters] ${chapters.length}件`);
 
         // トーク/音楽の区間（イコライザ自動切替用）
         const validIv = iv => iv && typeof iv.start === 'number' && typeof iv.end === 'number' && iv.end > iv.start;
@@ -1054,8 +1068,8 @@
             if (longPressFired) { longPressFired = false; return; } // 長押し操作直後のclickは無視
             if (!currentFileName) return;
             if (!FS_ACCESS_SUPPORTED) return;
-            // 既に正常に動作中（ブランク検出済み かつ 記録中）なら、タップは無視してよい
-            if (blankUIState === 'done' && positionUIState === 'recording') return;
+            // 既に正常に動作中（JSON読み込み済み かつ 記録中）なら、タップは無視してよい
+            if ((blankUIState === 'done' || blankUIState === 'nochapters') && positionUIState === 'recording') return;
 
             // ここが起点：一切のawaitを挟まずshowDirectoryPicker/requestPermissionを直接呼ぶ
             const myToken = blankScanToken;
@@ -1179,9 +1193,9 @@
         if (myToken !== blankScanToken || currentFileName !== myFileName) return;
 
         blanksFileData = newData;
-        blankIntervals = [];
+        chapters = [];
         blankLocalDone = true;
-        updateBlankUI('notfound'); // 検出結果自体はまだ無い
+        updateBlankUI('nochapters'); // 新規作成したばかりでチャプター情報はまだ無い
         updatePositionStatus('recording');
     }
 
@@ -1210,7 +1224,6 @@
             const payload = {
                 ...base,
                 fileName: currentFileName,
-                intervals: blankIntervals || base.intervals || [],
                 position: position,
                 updated: toJSTISOString(new Date()),
                 device: getDeviceLabel()
@@ -1247,7 +1260,7 @@
         // このファイル読み込みセッションの識別子（別ファイルへの切り替え時に古い非同期処理を無視するため）
         const fileToken = ++blankScanToken;
 
-        blankIntervals = [];
+        chapters = [];
         updateBlankUI('idle');           // "確認中…"
         updatePositionStatus('checking'); // "確認中…"
 
