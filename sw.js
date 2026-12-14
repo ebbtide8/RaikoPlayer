@@ -1,7 +1,10 @@
-const CACHE_NAME = 'radiko-pwa-cache-v1';
+const CACHE_NAME = 'radiko-pwa-cache-v2.6.1';
 const ASSETS = [
   './',
   './index.html',
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js'
 ];
 

@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Radio Player PWA - 2.6.0</title>
+    <title>Radio Player PWA - 2.6.1</title>
     <link rel="manifest" href="./manifest.json">
     <meta name="theme-color" content="#1f6aa5">
 
-    <link rel="icon" type="image/png" href="favicon.png">
-    <link rel="apple-touch-icon" href="favicon.png">
+    <link rel="icon" type="image/png" href="icon-192.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
     
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js"></script>
     <style>
@@ -183,7 +183,6 @@
         }
 
         /* 早送り・巻き戻しボタン（10秒／30秒） */
-        /* 矢印アイコンの天地中心が中央の青丸再生ボタンの天地中心と揃うよう、下のラベル分(11px + 3px)を上部余白で相殺 */
         .skip-btn {
             flex-direction: column;
             gap: 3px;
@@ -257,13 +256,13 @@
             color: #ff9800;
         }
         #talk-enhance-status {
-            min-width: 58px;   /* 「High Auto」でも他のボタンの位置がずれないように */
+            min-width: 58px;
             text-align: left;
             white-space: nowrap;
         }
         #talk-enhance-btn.auto-music svg,
         #talk-enhance-status.auto-music {
-            opacity: 0.5;      /* Auto中、音楽部分でOFFになっている間 */
+            opacity: 0.5;
         }
 
         /* チャプター移動 */
@@ -290,7 +289,7 @@
         }
         #blank-status {
             text-align: center;
-            pointer-events: none; /* タップ/クリックは重なった透明ボタン側で受け、テキスト選択を防ぐ */
+            pointer-events: none;
             -webkit-user-select: none;
             user-select: none;
         }
@@ -517,7 +516,7 @@
         </div>
     </div>
 
-    <div class="version-tag">v2.6.0</div>
+    <div class="version-tag">v2.6.1</div>
 
     <audio id="audio-player" style="display: none;"></audio>
 
@@ -573,18 +572,18 @@
     let wasPlayingBeforeDrag = false;
     let lastSavedTime = 0;
     let lastDiskSavedTime = 0;
-    const RESUME_SAVE_INTERVAL = 2;  // 秒。ローカル(localStorage)保存の間引き間隔
-    const DISK_SAVE_INTERVAL = 10;   // 秒。_JSON/*.blanks.json への書き込みの間引き間隔
+    const RESUME_SAVE_INTERVAL = 2;
+    const DISK_SAVE_INTERVAL = 10;
 
-    let userSeekedSinceLoad = false; // シークバー操作や早送り/巻き戻しなど、ユーザーが自分で位置を変えたか
+    let userSeekedSinceLoad = false;
 
-    let chapters = [];            // チャプター [{start, end, type, title}, ...]（秒）。_JSONのblanks.jsonから読み込まれる
-    let blankScanToken = 0;       // ファイル切り替え時に古い非同期処理の結果を無視するためのトークン
-    let blankLocalDone = false;   // このファイルで_JSONからの読込みが完了したか
-    let blanksFileData = null;    // 現在のファイルの.blanks.json全体
-    let musicIntervals = [];       // .blanks.json の musicIntervals（音楽部分）
-    let talkIntervals = [];        // .blanks.json の talkIntervals（トーク部分）
-    let positionUIState = 'idle'; // 再生位置ステータス表示の現在の状態
+    let chapters = [];
+    let blankScanToken = 0;
+    let blankLocalDone = false;
+    let blanksFileData = null;
+    let musicIntervals = [];
+    let talkIntervals = [];
+    let positionUIState = 'idle';
 
     const svgPlay = `<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/></svg>`;
     const svgPause = `<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>`;
@@ -616,9 +615,6 @@
         }
     });
 
-    // ----------------------------------------------------
-    // 通知欄・ロック画面のプレーヤー表示（Media Session API）
-    // ----------------------------------------------------
     let mediaArtworkUrl = null;
 
     function updateMediaSession(title, artist, picture) {
@@ -635,7 +631,7 @@
                 mediaArtworkUrl = URL.createObjectURL(new Blob([new Uint8Array(picture.data)], { type }));
                 artwork = [{ src: mediaArtworkUrl, sizes: '512x512', type }];
             } else {
-                artwork = [{ src: new URL('icon.png', location.href).href, sizes: '192x192', type: 'image/png' }];
+                artwork = [{ src: new URL('icon-192.png', location.href).href, sizes: '192x192', type: 'image/png' }];
             }
 
             navigator.mediaSession.metadata = new MediaMetadata({
@@ -668,13 +664,8 @@
         lastSavedTime = position;
     }
 
-    // ----------------------------------------------------
-    // チャプター機能：_JSONフォルダの .blanks.json の "chapters" を読み込み、
-    // |< ラベル：（n/合計） >| で頭出しする。
-    // ----------------------------------------------------
     let blankUIState = 'idle';
 
-    // blanks.json の analysis.preset に応じた表示ラベルを返す
     function getChapterPresetLabel() {
         const preset = blanksFileData && blanksFileData.analysis && blanksFileData.analysis.preset;
         if (!preset || typeof preset !== 'string') return 'チャプター';
@@ -711,7 +702,6 @@
             setBlankStatusText('JSON不検出（非対応ブラウザ）');
             setBlankNavDisabled(true, true);
         } else {
-            // 'notfound'
             setBlankStatusText('JSON不検出（タップで許可/再検索）');
             setBlankNavDisabled(true, true);
         }
@@ -727,7 +717,6 @@
         return idx;
     }
 
-    // チャプターありの状態のとき、現在の再生位置に応じて「|< プリセット：（n/合計） >|」の表示を更新する
     function refreshBlankNav() {
         if (blankUIState !== 'done') return;
 
@@ -745,9 +734,7 @@
         setBlankNavDisabled(idx === 0 && cur <= chapters[0].start + 1, idx >= total - 1);
     }
 
-    // 再生位置ステータスのインジケーター（●）とツールチップを更新する
     function updatePositionStatus(state) {
-        // state: 'checking' | 'loaded' | 'recording' | 'error' | 'nofolder' | 'unsupported'
         positionUIState = state;
         positionStatus.classList.remove('ready', 'error');
         positionStatus.textContent = '●';
@@ -767,7 +754,6 @@
         } else if (state === 'unsupported') {
             detail = '再生位置：非対応ブラウザ';
         } else {
-            // 'nofolder'
             detail = '再生位置：未許可（タップで許可）';
         }
         positionStatusHit.title = detail;
@@ -801,9 +787,6 @@
         userSeekedSinceLoad = true;
     });
 
-    // ----------------------------------------------------
-    // チャプター用JSONの読込み（_JSONフォルダから自動で見つけて適用する）
-    // ----------------------------------------------------
     function normalizeFileNameForCompare(name) {
         if (!name) return '';
         return name
@@ -887,9 +870,6 @@
         }
     }
 
-    // ----------------------------------------------------
-    // _JSONフォルダからの自動読み込み（File System Access API）
-    // ----------------------------------------------------
     const FS_ACCESS_SUPPORTED = typeof window.showDirectoryPicker === 'function';
     let cachedAudioDirHandle = null;
 
@@ -1348,9 +1328,6 @@
         }
     });
 
-    // ----------------------------------------------------
-    // らじるらじる等のVBRファイル迷子対策
-    // ----------------------------------------------------
     audioPlayer.addEventListener('waiting', () => {
         if (!audioPlayer.paused && !isDragging) {
             setTimeout(() => {
@@ -1415,9 +1392,6 @@
         }
     });
 
-    // ----------------------------------------------------
-    // トーク強調
-    // ----------------------------------------------------
     let talkAudioCtx = null;
     let talkMediaSource = null;
     let talkLowCutFilter = null;
@@ -1533,9 +1507,6 @@
         setTalkEnhanceMode(TALK_MODE_ORDER[(idx + 1) % TALK_MODE_ORDER.length]);
     });
 
-    // ----------------------------------------------------
-    // 早送り・巻き戻し（10秒／30秒）
-    // ----------------------------------------------------
     rewindBtn.addEventListener('click', () => {
         if (!audioPlayer.src) return;
         audioPlayer.currentTime = Math.max(0, audioPlayer.currentTime - 10);
@@ -1562,9 +1533,6 @@
         userSeekedSinceLoad = true;
     });
 
-    // ----------------------------------------------------
-    // スリープタイマー
-    // ----------------------------------------------------
     const SLEEP_PRESETS = [0, 15, 30, 45, 60, 90];
     let sleepIndex = 0;
     let sleepTimeoutId = null;
